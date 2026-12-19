@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-serif: 'Playfair Display', Georgia, Cambria, serif;
+
+    --jrh-forest-950: #0c3317;
+    --jrh-forest-900: #114621;
+    --jrh-forest-800: #185128;
+    --jrh-forest-700: #1f6532;
+    --jrh-emerald-600: #28853a;
+    --jrh-emerald-500: #34a049;
+    --jrh-sage-100: #eef4ec;
+    --jrh-sage-50: #f3f6f2;
+    --jrh-amber-500: #d69316;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--jrh-sage-50);
+    color: #17271b;
+  }
+}
+
+.font-display-italic {
+  font-family: var(--font-serif);
+  font-style: italic;
+}
+
+/* Smooth custom scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: #edf2eb;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #b7cbb4;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #8fb18b;
+}
+
+.card-surface {
+  background: #ffffff;
+  border: 1px solid #e3ebe1;
+  border-radius: 14px;
+  box-shadow: 0 4px 18px -4px rgba(17, 70, 33, 0.08), 0 1px 3px rgba(17, 70, 33, 0.04);
+}
+
+.card-header-forest {
+  background: linear-gradient(90deg, #164e26 0%, #1d5d2f 100%);
+  color: #ffffff;
+}
