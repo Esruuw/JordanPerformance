@@ -1,0 +1,22 @@
+# .NET
+**/bin/
+**/obj/
+*.user
+
+# Node / Vite
+**/node_modules/
+Frontend/dist/
+Frontend/.env
+Frontend/.env.local
+
+# Local settings and secrets
+Backend/appsettings.Development.json
+.env
+.env.*
+
+# Editors / OS
+.vs/
+.vscode/
+.idea/
+.DS_Store
+!**/.env.example

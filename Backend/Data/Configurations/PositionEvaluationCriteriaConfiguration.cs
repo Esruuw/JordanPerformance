@@ -10,7 +10,7 @@ public class PositionEvaluationCriteriaConfiguration : IEntityTypeConfiguration<
     {
         builder.ToTable("PositionEvaluationCriteria", t =>
         {
-            t.HasCheckConstraint("CK_PositionEvaluationCriteria_MaximumWeight", "[MaximumWeight] >= 0 AND [MaximumWeight] <= 5");
+            t.HasCheckConstraint("CK_PositionEvaluationCriteria_MaximumWeight", "\"MaximumWeight\" >= 0 AND \"MaximumWeight\" <= 5");
         });
 
         builder.HasKey(pc => pc.Id);

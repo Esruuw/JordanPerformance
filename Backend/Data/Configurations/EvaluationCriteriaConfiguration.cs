@@ -10,7 +10,7 @@ public class EvaluationCriteriaConfiguration : IEntityTypeConfiguration<Evaluati
     {
         builder.ToTable("EvaluationCriteria", t =>
         {
-            t.HasCheckConstraint("CK_EvaluationCriteria_DefaultMaximumWeight", "[DefaultMaximumWeight] >= 0 AND [DefaultMaximumWeight] <= 5");
+            t.HasCheckConstraint("CK_EvaluationCriteria_DefaultMaximumWeight", "\"DefaultMaximumWeight\" >= 0 AND \"DefaultMaximumWeight\" <= 5");
         });
 
         builder.HasKey(c => c.Id);

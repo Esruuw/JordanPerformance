@@ -10,9 +10,9 @@ public class DailyEvaluationDetailConfiguration : IEntityTypeConfiguration<Daily
     {
         builder.ToTable("DailyEvaluationDetails", t =>
         {
-            t.HasCheckConstraint("CK_DailyEvaluationDetails_Weight_Min", "[Weight] >= 0");
-            t.HasCheckConstraint("CK_DailyEvaluationDetails_Weight_Max", "[Weight] <= [MaximumWeight]");
-            t.HasCheckConstraint("CK_DailyEvaluationDetails_MaximumWeight", "[MaximumWeight] <= 5");
+            t.HasCheckConstraint("CK_DailyEvaluationDetails_Weight_Min", "\"Weight\" >= 0");
+            t.HasCheckConstraint("CK_DailyEvaluationDetails_Weight_Max", "\"Weight\" <= \"MaximumWeight\"");
+            t.HasCheckConstraint("CK_DailyEvaluationDetails_MaximumWeight", "\"MaximumWeight\" <= 5");
         });
 
         builder.HasKey(d => d.Id);

@@ -8,7 +8,7 @@ namespace Backend.Data;
 
 public static class DbInitializer
 {
-    public static async Task SeedAsync(AppDbContext context)
+    public static async Task SeedAsync(AppDbContext context, IConfiguration? configuration = null)
     {
         var roleNames = new[]
         {
@@ -49,20 +49,28 @@ public static class DbInitializer
 
         if (!await context.Users.AnyAsync())
         {
-            var adminRole = await context.Roles.FirstAsync(r => r.Name == "Administrator");
-            var adminUser = new User
-            {
-                Id = Guid.NewGuid(),
-                Username = "admin",
-                Email = "admin@jordanriverherbs.com",
-                PasswordHash = HashPassword("Admin@123"),
-                IsActive = true,
-                CreatedAt = DateTime.UtcNow
-            };
+            // The initial admin password must come from configuration
+            // (Seed__AdminPassword on Render). There is deliberately no
+            // hard-coded fallback: if it is not set, no admin is created.
+            var adminPassword = configuration?["Seed:AdminPassword"];
 
-            context.Users.Add(adminUser);
-            context.UserRoles.Add(new UserRole { User = adminUser, Role = adminRole });
-            await context.SaveChangesAsync();
+            if (!string.IsNullOrWhiteSpace(adminPassword))
+            {
+                var adminRole = await context.Roles.FirstAsync(r => r.Name == "Administrator");
+                var adminUser = new User
+                {
+                    Id = Guid.NewGuid(),
+                    Username = configuration?["Seed:AdminUsername"] ?? "admin",
+                    Email = configuration?["Seed:AdminEmail"] ?? "admin@jordanriverherbs.com",
+                    PasswordHash = HashPassword(adminPassword),
+                    IsActive = true,
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                context.Users.Add(adminUser);
+                context.UserRoles.Add(new UserRole { User = adminUser, Role = adminRole });
+                await context.SaveChangesAsync();
+            }
         }
     }
 

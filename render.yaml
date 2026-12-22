@@ -1,0 +1,41 @@
+# Render Blueprint for the JordanPerformance backend.
+# Create the Neon database first, then deploy this Blueprint from Render:
+#   New > Blueprint > select this repository.
+# Render will prompt for every env var marked `sync: false`.
+services:
+  - type: web
+    name: jordan-performance-api
+    runtime: docker
+    region: frankfurt
+    plan: free
+    dockerfilePath: ./Backend/Dockerfile
+    dockerContext: ./Backend
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      # Neon pooled connection string, e.g.
+      # postgresql://user:password@ep-xxxx-pooler.eu-central-1.aws.neon.tech/dbname?sslmode=require
+      - key: ConnectionStrings__DefaultConnection
+        sync: false
+      # Random secret, at least 32 characters (openssl rand -base64 48)
+      - key: Jwt__Key
+        sync: false
+      - key: Jwt__Issuer
+        value: JordanPerformanceEPMS
+      - key: Jwt__Audience
+        value: JordanPerformanceEPMSUsers
+      - key: Jwt__ExpiresInMinutes
+        value: "480"
+      # Set to the Vercel URL once the frontend is deployed,
+      # e.g. https://jordan-performance.vercel.app
+      - key: Cors__AllowedOrigins
+        sync: false
+      # Used once, to create the first admin user in the fresh database.
+      - key: Seed__AdminUsername
+        value: admin
+      - key: Seed__AdminEmail
+        value: admin@jordanriverherbs.com
+      - key: Seed__AdminPassword
+        sync: false
