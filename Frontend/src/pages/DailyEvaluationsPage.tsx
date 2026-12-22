@@ -1,50 +1,92 @@
-import React, { useMemo, useState } from 'react';
-import { ClipboardPlus, Eye, Pencil, Send, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { CheckCircle2, ClipboardPlus, Eye, Pencil, Search, Send, ShieldCheck, X } from 'lucide-react';
 import { useEpmsData } from '../context/EpmsDataContext';
 import { DailyEvaluationDto } from '../types/epms';
 import { Avatar } from '../components/common/Avatar';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { useAuth } from '../context/AuthContext';
+import { epmsApi } from '../services/api';
 
 export const DailyEvaluationsPage: React.FC<{ globalSearch: string }> = ({ globalSearch }) => {
-  const { employees, departments, criteria, evaluations, createEvaluation, updateEvaluation, submitEvaluation } = useEpmsData();
+  const { employees, departments, criteria, evaluations, createEvaluation, updateEvaluation, submitEvaluation, refreshAll } = useEpmsData();
   const { user } = useAuth();
   const evaluationAccess = user?.permissions?.evaluations ?? 'No Access';
   const canCreateEvaluations = ['Create', 'Manage', 'Full'].includes(evaluationAccess);
+  const canCheckEvaluations = evaluationAccess === 'Checked' || evaluationAccess === 'Full';
+  const canApproveEvaluations = evaluationAccess === 'Approved' || evaluationAccess === 'Full';
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [listDepartmentId, setListDepartmentId] = useState('ALL');
+  const [listStartDate, setListStartDate] = useState('');
+  const [listEndDate, setListEndDate] = useState('');
   const [showNew, setShowNew] = useState(false);
   const [selectedEval, setSelectedEval] = useState<DailyEvaluationDto | null>(null);
   const [editingEval, setEditingEval] = useState<DailyEvaluationDto | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [workflowActionSaving, setWorkflowActionSaving] = useState(false);
+  const [workflowActionError, setWorkflowActionError] = useState<string | null>(null);
+  const [evaluationCriteria, setEvaluationCriteria] = useState<typeof criteria>([]);
+  const [criteriaLoading, setCriteriaLoading] = useState(false);
+  const [criteriaLoadError, setCriteriaLoadError] = useState<string | null>(null);
 
   const [selectedEmpId, setSelectedEmpId] = useState<number>(employees[0]?.id ?? 0);
   const [selectedDepartmentId, setSelectedDepartmentId] = useState<string>('');
   const [evalDate, setEvalDate] = useState<string>(new Date().toISOString().slice(0, 10));
   const [scores, setScores] = useState<Record<number, number>>({});
+  const [criteriaSearch, setCriteriaSearch] = useState('');
+
+  useEffect(() => {
+    if (selectedEmpId === 0 && employees.length > 0) setSelectedEmpId(employees[0].id);
+  }, [employees, selectedEmpId]);
 
   const departmentEmployees = selectedDepartmentId
     ? employees.filter((emp) => emp.departmentId === Number(selectedDepartmentId))
     : employees;
 
   const selectedEmployee = employees.find((emp) => emp.id === selectedEmpId);
-  const departmentCriteria = criteria.filter(
+  useEffect(() => {
+    if (!showNew || !selectedEmployee) return;
+    let cancelled = false;
+    setCriteriaLoading(true);
+    setCriteriaLoadError(null);
+    epmsApi.getCriteria(selectedEmployee.departmentId)
+      .then((items) => {
+        if (!cancelled) setEvaluationCriteria(items);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setEvaluationCriteria([]);
+          setCriteriaLoadError(err instanceof Error ? err.message : 'Could not load criteria for this department.');
+        }
+      })
+      .finally(() => { if (!cancelled) setCriteriaLoading(false); });
+    return () => { cancelled = true; };
+  }, [showNew, selectedEmployee?.departmentId]);
+
+  const departmentCriteria = evaluationCriteria.filter(
     (criterion) => criterion.isActive &&
       (criterion.departmentId == null || criterion.departmentId === selectedEmployee?.departmentId)
   );
+  const visibleCriteria = departmentCriteria.filter((criterion) => {
+    const query = criteriaSearch.trim().toLowerCase();
+    return !query || criterion.name.toLowerCase().includes(query) || (criterion.description ?? '').toLowerCase().includes(query);
+  });
 
   const filtered = useMemo(() => {
     const q = globalSearch.trim().toLowerCase();
     return evaluations.filter((ev) => {
       const matchStatus = statusFilter === 'ALL' || ev.status === statusFilter;
+      const matchDepartment = listDepartmentId === 'ALL' || String(ev.departmentId) === listDepartmentId;
+      const evaluationDate = ev.evaluationDate.slice(0, 10);
+      const matchDate = (!listStartDate || evaluationDate >= listStartDate) && (!listEndDate || evaluationDate <= listEndDate);
       const matchQ =
         !q ||
         ev.employeeName.toLowerCase().includes(q) ||
         ev.departmentName.toLowerCase().includes(q) ||
         ev.employeeCode.toLowerCase().includes(q);
-      return matchStatus && matchQ;
+      return matchStatus && matchDepartment && matchDate && matchQ;
     });
-  }, [evaluations, statusFilter, globalSearch]);
+  }, [evaluations, statusFilter, listDepartmentId, listStartDate, listEndDate, globalSearch]);
 
   const getScore = (critId: number, maxW: number) =>
     scores[critId] !== undefined ? scores[critId] : Math.min(maxW, 4.0);
@@ -98,6 +140,7 @@ export const DailyEvaluationsPage: React.FC<{ globalSearch: string }> = ({ globa
             setEditingEval(null);
             setSelectedDepartmentId('');
             setScores({});
+            setCriteriaSearch('');
             setSelectedEmpId((prev) => prev || employees[0]?.id || 0);
             setFormError(null);
             setShowNew(true);
@@ -125,6 +168,25 @@ export const DailyEvaluationsPage: React.FC<{ globalSearch: string }> = ({ globa
             </button>
           )
         )}
+      </div>
+
+      <div className="card-surface flex flex-wrap items-end gap-3 p-4">
+        <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs font-semibold text-[#526957]">
+          Department
+          <select value={listDepartmentId} onChange={(e) => setListDepartmentId(e.target.value)} className="rounded-lg border border-[#dce6da] bg-[#f5f8f4] px-3 py-2 text-sm font-normal text-[#18291d]">
+            <option value="ALL">All Departments</option>
+            {departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-xs font-semibold text-[#526957]">
+          From date
+          <input aria-label="Filter evaluations from date" type="date" value={listStartDate} max={listEndDate || undefined} onChange={(e) => setListStartDate(e.target.value)} className="rounded-lg border border-[#dce6da] bg-[#f5f8f4] px-3 py-2 text-sm font-normal text-[#18291d]" />
+        </label>
+        <label className="flex flex-col gap-1 text-xs font-semibold text-[#526957]">
+          To date
+          <input aria-label="Filter evaluations to date" type="date" value={listEndDate} min={listStartDate || undefined} onChange={(e) => setListEndDate(e.target.value)} className="rounded-lg border border-[#dce6da] bg-[#f5f8f4] px-3 py-2 text-sm font-normal text-[#18291d]" />
+        </label>
+        {(listDepartmentId !== 'ALL' || listStartDate || listEndDate) && <button type="button" onClick={() => { setListDepartmentId('ALL'); setListStartDate(''); setListEndDate(''); }} className="rounded-lg px-3 py-2 text-sm font-semibold text-[#185128] hover:bg-[#eef5ec]">Clear filters</button>}
       </div>
 
       <div className="card-surface overflow-hidden">
@@ -183,6 +245,7 @@ export const DailyEvaluationsPage: React.FC<{ globalSearch: string }> = ({ globa
                           setSelectedEmpId(ev.employeeId);
                           setEvalDate(ev.evaluationDate);
                           setScores(Object.fromEntries(ev.details.map((detail) => [detail.evaluationCriteriaId, detail.weight])));
+                          setCriteriaSearch('');
                           setFormError(null);
                           setShowNew(true);
                         }}
@@ -298,7 +361,16 @@ export const DailyEvaluationsPage: React.FC<{ globalSearch: string }> = ({ globa
                   </span>
                 </div>
 
-                {departmentCriteria.map((c) => {
+                {!criteriaLoading && departmentCriteria.length > 0 && <label className="relative block">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#718574]" />
+                  <input type="search" value={criteriaSearch} onChange={(e) => setCriteriaSearch(e.target.value)} placeholder="Search KPI criteria..." aria-label="Search KPI criteria" className="w-full rounded-lg border border-[#d5e0d2] bg-white py-2 pl-9 pr-3 text-sm text-[#18291d] placeholder:text-[#839486] focus:outline-none focus:ring-2 focus:ring-[#28853a]/30" />
+                </label>}
+
+                {criteriaLoading && <p className="rounded-lg bg-[#f7faf6] p-3 text-sm text-[#526957]">Loading criteria for {selectedEmployee?.departmentName}…</p>}
+                {criteriaLoadError && <p className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{criteriaLoadError}</p>}
+                {!criteriaLoading && !criteriaLoadError && departmentCriteria.length === 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">No active KPI criteria are configured for {selectedEmployee?.departmentName || 'this department'}. Add or activate criteria for this department, or select an employee from another department.</p>}
+
+                {!criteriaLoading && visibleCriteria.map((c) => {
                   const val = getScore(c.id, c.defaultMaximumWeight);
                   return (
                     <div
@@ -325,6 +397,7 @@ export const DailyEvaluationsPage: React.FC<{ globalSearch: string }> = ({ globa
                     </div>
                   );
                 })}
+                {!criteriaLoading && departmentCriteria.length > 0 && visibleCriteria.length === 0 && <p className="rounded-lg bg-[#f7faf6] p-3 text-sm text-[#526957]">No KPI criteria match “{criteriaSearch}”.</p>}
               </div>
 
               <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-[#eef3ec]">
@@ -337,7 +410,7 @@ export const DailyEvaluationsPage: React.FC<{ globalSearch: string }> = ({ globa
                 </button>
                 <button
                   type="button"
-                  disabled={saving}
+                  disabled={saving || criteriaLoading || departmentCriteria.length === 0}
                   onClick={() => void handleSave(false)}
                   className="px-4 py-2 text-sm font-semibold text-[#185128] bg-[#e6f2e4] hover:bg-[#d7ead4] rounded-lg"
                 >
@@ -345,7 +418,7 @@ export const DailyEvaluationsPage: React.FC<{ globalSearch: string }> = ({ globa
                 </button>
                 {!editingEval && <button
                   type="button"
-                  disabled={saving}
+                  disabled={saving || criteriaLoading || departmentCriteria.length === 0}
                   onClick={() => void handleSave(true)}
                   className="px-4 py-2 text-sm font-semibold text-white bg-[#1f8a3b] hover:bg-[#197230] rounded-lg shadow-sm"
                 >
@@ -372,13 +445,14 @@ export const DailyEvaluationsPage: React.FC<{ globalSearch: string }> = ({ globa
               </button>
             </div>
             <div className="p-5 space-y-4 max-h-[80vh] overflow-y-auto">
+              {workflowActionError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-700">{workflowActionError}</p>}
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-xs text-[#5d7362]">
                     {selectedEval.departmentName}
                   </p>
                   <p className="text-xs text-[#5d7362] mt-0.5">
-                    Date: {selectedEval.evaluationDate} • By: {selectedEval.evaluatedByUsername}
+                    Date: {selectedEval.evaluationDate} • Prepared by: {selectedEval.evaluatedByUsername}
                   </p>
                 </div>
                 <StatusBadge status={selectedEval.status} />
@@ -418,6 +492,51 @@ export const DailyEvaluationsPage: React.FC<{ globalSearch: string }> = ({ globa
                   </div>
                 </div>
               )}
+
+              <div className="flex justify-end gap-2 border-t border-[#eef3ec] pt-3">
+                {canCheckEvaluations && selectedEval.status === 'Submitted' && (
+                  <button
+                    disabled={workflowActionSaving}
+                    onClick={async () => {
+                      setWorkflowActionSaving(true);
+                      setWorkflowActionError(null);
+                      try {
+                        const updated = await epmsApi.checkEvaluation(selectedEval.id, 'Verified by Manager');
+                        await refreshAll();
+                        setSelectedEval(updated);
+                      } catch (err) {
+                        setWorkflowActionError(err instanceof Error ? err.message : 'Could not save the check action.');
+                      } finally {
+                        setWorkflowActionSaving(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563eb] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1d4ed8] disabled:cursor-wait disabled:opacity-60"
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" /> {workflowActionSaving ? 'Saving…' : 'Check & Forward'}
+                  </button>
+                )}
+                {canApproveEvaluations && selectedEval.status === 'Checked' && (
+                  <button
+                    disabled={workflowActionSaving}
+                    onClick={async () => {
+                      setWorkflowActionSaving(true);
+                      setWorkflowActionError(null);
+                      try {
+                        const updated = await epmsApi.approveEvaluation(selectedEval.id, 'Final HR Approval');
+                        await refreshAll();
+                        setSelectedEval(updated);
+                      } catch (err) {
+                        setWorkflowActionError(err instanceof Error ? err.message : 'Could not save the approval action.');
+                      } finally {
+                        setWorkflowActionSaving(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#1f8a3b] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#197230] disabled:cursor-wait disabled:opacity-60"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" /> {workflowActionSaving ? 'Saving…' : 'Approve'}
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>

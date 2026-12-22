@@ -59,6 +59,8 @@ public class CreateEmployeeDto
 
 public class UpdateEmployeeDto
 {
+    [Required, MaxLength(50)]
+    public string EmployeeCode { get; set; } = string.Empty;
     public Guid? UserId { get; set; }
 
     [Required, MaxLength(100)]
@@ -81,6 +83,9 @@ public class UpdateEmployeeDto
 
     [Required]
     public int DepartmentId { get; set; }
+
+    [Required]
+    public DateOnly EmploymentDate { get; set; }
 
     [Required, MaxLength(30)]
     public string EmploymentStatus { get; set; } = "Active";

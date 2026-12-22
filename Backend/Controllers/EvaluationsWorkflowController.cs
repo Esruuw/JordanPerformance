@@ -11,10 +11,12 @@ namespace Backend.Controllers;
 public class EvaluationsWorkflowController : ControllerBase
 {
     private readonly IEvaluationWorkflowService _workflowService;
+    private readonly IRolePermissionService _rolePermissions;
 
-    public EvaluationsWorkflowController(IEvaluationWorkflowService workflowService)
+    public EvaluationsWorkflowController(IEvaluationWorkflowService workflowService, IRolePermissionService rolePermissions)
     {
         _workflowService = workflowService;
+        _rolePermissions = rolePermissions;
     }
 
     [HttpGet("pending-checking")]
@@ -28,6 +30,7 @@ public class EvaluationsWorkflowController : ControllerBase
     [Authorize]
     public async Task<ActionResult<DailyEvaluationDto>> Check(long id, [FromBody] WorkflowActionDto? dto = null)
     {
+        await EnsureEvaluationAccessAsync("Checked");
         return Ok(await _workflowService.CheckAsync(id, this.GetCurrentUserId(), this.IsAdmin(), dto));
     }
 
@@ -35,6 +38,7 @@ public class EvaluationsWorkflowController : ControllerBase
     [Authorize]
     public async Task<ActionResult<DailyEvaluationDto>> ReturnByManager(long id, [FromBody] WorkflowReturnDto dto)
     {
+        await EnsureEvaluationAccessAsync("Checked");
         return Ok(await _workflowService.ReturnByManagerAsync(id, this.GetCurrentUserId(), this.IsAdmin(), dto));
     }
 
@@ -49,6 +53,7 @@ public class EvaluationsWorkflowController : ControllerBase
     [Authorize]
     public async Task<ActionResult<DailyEvaluationDto>> Approve(long id, [FromBody] WorkflowActionDto? dto = null)
     {
+        await EnsureEvaluationAccessAsync("Approved");
         return Ok(await _workflowService.ApproveAsync(id, this.GetCurrentUserId(), dto));
     }
 
@@ -56,6 +61,16 @@ public class EvaluationsWorkflowController : ControllerBase
     [Authorize]
     public async Task<ActionResult<DailyEvaluationDto>> ReturnByHR(long id, [FromBody] WorkflowReturnDto dto)
     {
+        await EnsureEvaluationAccessAsync("Approved");
         return Ok(await _workflowService.ReturnByHRAsync(id, this.GetCurrentUserId(), dto));
+    }
+
+    private async Task EnsureEvaluationAccessAsync(string requiredAccess)
+    {
+        if (this.IsAdmin()) return;
+        var access = await _rolePermissions.GetUserAccessLevelAsync(this.GetCurrentUserId(), "evaluations");
+        if (!string.Equals(access, requiredAccess, StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(access, "Full", StringComparison.OrdinalIgnoreCase))
+            throw new UnauthorizedAccessException($"Evaluation access '{requiredAccess}' is required.");
     }
 }

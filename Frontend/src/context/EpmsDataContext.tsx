@@ -35,6 +35,8 @@ interface EpmsDataContextValue {
   unreadCount: number;
   refreshAll: () => Promise<void>;
   addEmployee: (emp: CreateEmployeeDto) => Promise<void>;
+  updateEmployee: (id: number, employee: CreateEmployeeDto) => Promise<void>;
+  deleteEmployee: (id: number) => Promise<void>;
   addDepartment: (dept: { name: string; code?: string; description?: string }) => Promise<void>;
   updateDepartment: (id: number, dept: { name: string; code?: string; description?: string; isActive: boolean }) => Promise<void>;
   deleteDepartment: (id: number) => Promise<void>;
@@ -156,6 +158,16 @@ export const EpmsDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const addEmployee = async (emp: CreateEmployeeDto) => {
     const created = await epmsApi.createEmployee(emp);
     setEmployees((prev) => [created, ...prev]);
+  };
+
+  const updateEmployee = async (id: number, employee: CreateEmployeeDto) => {
+    const updated = await epmsApi.updateEmployee(id, employee);
+    setEmployees((prev) => prev.map((item) => item.id === id ? updated : item));
+  };
+
+  const deleteEmployee = async (id: number) => {
+    await epmsApi.deleteEmployee(id);
+    setEmployees((prev) => prev.filter((item) => item.id !== id));
   };
 
   const addDepartment = async (dept: { name: string; code?: string; description?: string }) => {
@@ -319,6 +331,8 @@ export const EpmsDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         unreadCount,
         refreshAll,
         addEmployee,
+        updateEmployee,
+        deleteEmployee,
         addDepartment,
         updateDepartment,
         deleteDepartment,

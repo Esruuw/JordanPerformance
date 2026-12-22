@@ -2,6 +2,7 @@ using Backend.DTOs.Organization;
 using Backend.Models;
 using Backend.Repositories.Interfaces;
 using Backend.Services.Interfaces;
+using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Services.Implementations;
 
@@ -69,6 +70,9 @@ public class EmployeeService : IEmployeeService
         var entity = await _employeeRepository.GetByIdWithDetailsAsync(id)
             ?? throw new KeyNotFoundException($"Employee {id} not found.");
 
+        if (await _employeeRepository.ExistsAsync(e => e.EmployeeCode == dto.EmployeeCode && e.Id != id))
+            throw new InvalidOperationException($"EmployeeCode '{dto.EmployeeCode}' already exists.");
+
         if (dto.UserId.HasValue && await _employeeRepository.ExistsAsync(e => e.UserId == dto.UserId && e.Id != id))
             throw new InvalidOperationException("This user is already linked to another employee.");
 
@@ -76,6 +80,7 @@ public class EmployeeService : IEmployeeService
             ?? throw new KeyNotFoundException($"Department {dto.DepartmentId} not found.");
 
         entity.UserId = dto.UserId;
+        entity.EmployeeCode = dto.EmployeeCode.Trim();
         entity.FirstName = dto.FirstName.Trim();
         entity.MiddleName = dto.MiddleName?.Trim();
         entity.LastName = dto.LastName.Trim();
@@ -83,6 +88,7 @@ public class EmployeeService : IEmployeeService
         entity.EducationalQualification = dto.EducationalQualification?.Trim();
         entity.ProfessionalSpecialty = dto.ProfessionalSpecialty?.Trim();
         entity.DepartmentId = dto.DepartmentId;
+        entity.EmploymentDate = dto.EmploymentDate;
         entity.EmploymentStatus = dto.EmploymentStatus.Trim();
         entity.UpdatedAt = DateTime.UtcNow;
 
@@ -91,6 +97,21 @@ public class EmployeeService : IEmployeeService
 
         entity.Department = dept;
         return MapToDto(entity);
+    }
+
+    public async Task DeleteAsync(int id)
+    {
+        var entity = await _employeeRepository.GetByIdWithDetailsAsync(id)
+            ?? throw new KeyNotFoundException($"Employee {id} not found.");
+        _employeeRepository.Remove(entity);
+        try
+        {
+            await _employeeRepository.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            throw new InvalidOperationException("This employee has evaluation or leave history and cannot be deleted. Change their employment status to Inactive instead.");
+        }
     }
 
     private static EmployeeDto MapToDto(Employee e) => new()

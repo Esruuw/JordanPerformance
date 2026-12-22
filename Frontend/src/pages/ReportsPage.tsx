@@ -1,12 +1,17 @@
-import React, { useState } from 'react';
-import { BarChart3, Download } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { BarChart3, Download, X } from 'lucide-react';
 import { useEpmsData } from '../context/EpmsDataContext';
 import { Avatar } from '../components/common/Avatar';
 
 export const ReportsPage: React.FC = () => {
-  const { weeklyPerformance, monthlyPerformance, yearlyPerformance, departments } = useEpmsData();
+  const { weeklyPerformance, monthlyPerformance, yearlyPerformance, departments, employees, evaluations, calendarDays, leaveRecords } = useEpmsData();
   const [period, setPeriod] = useState<'Weekly' | 'Monthly' | 'Yearly'>('Monthly');
-  const [deptFilter, setDeptFilter] = useState<string>('ALL');
+  const today = new Date().toISOString().slice(0, 10);
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const [startDate, setStartDate] = useState(monthStart);
+  const [endDate, setEndDate] = useState(today);
+  const [selectedDepartments, setSelectedDepartments] = useState<string[]>([]);
+  const departmentDropdownRef = useRef<HTMLDetailsElement>(null);
 
   const source =
     period === 'Weekly'
@@ -15,9 +20,25 @@ export const ReportsPage: React.FC = () => {
         ? yearlyPerformance
         : monthlyPerformance;
 
-  const rows = source.filter(
-    (r) => deptFilter === 'ALL' || r.departmentName === deptFilter
-  );
+  const customRange = startDate !== monthStart || endDate !== today;
+  const rows = useMemo(() => {
+    if (!customRange) return source.filter((r) => selectedDepartments.length === 0 || selectedDepartments.includes(r.departmentName));
+    if (!startDate || !endDate || startDate > endDate) return [];
+    const dates: string[] = [];
+    for (let d = new Date(`${startDate}T00:00:00`); d <= new Date(`${endDate}T00:00:00`); d.setDate(d.getDate() + 1)) dates.push(d.toISOString().slice(0, 10));
+    const nonWorking = new Set(calendarDays.filter((d) => ['Weekend', 'PublicHoliday'].includes(d.dayType)).map((d) => d.calendarDate.slice(0, 10)));
+    return employees.filter((emp) => selectedDepartments.length === 0 || selectedDepartments.includes(departments.find((d) => d.id === emp.departmentId)?.name ?? '')).map((emp) => {
+      const evals = evaluations.filter((e) => e.employeeId === emp.id && e.status === 'Approved' && e.evaluationDate >= startDate && e.evaluationDate <= endDate);
+      const leaveDates = new Set<string>();
+      leaveRecords.filter((l) => l.employeeId === emp.id && l.status === 'Approved').forEach((l) => dates.forEach((date) => { if (date >= l.startDate && date <= l.endDate && !nonWorking.has(date)) leaveDates.add(date); }));
+      const eligible = dates.filter((date) => date >= emp.employmentDate && !nonWorking.has(date));
+      const evaluated = new Set(evals.map((e) => e.evaluationDate.slice(0, 10)));
+      const sumTotal = evals.reduce((sum, e) => sum + e.totalWeight, 0);
+      const sumMax = evals.reduce((sum, e) => sum + e.maximumTotalWeight, 0);
+      const departmentName = departments.find((d) => d.id === emp.departmentId)?.name ?? '';
+      return { employeeId: emp.id, employeeCode: emp.employeeCode, employeeName: `${emp.firstName} ${emp.lastName}`, departmentName, periodType: 'Custom', periodStart: startDate, periodEnd: endDate, approvedEvaluatedDays: evals.length, expectedWorkingDays: eligible.length, approvedLeaveDays: leaveDates.size, missingEvaluationDays: eligible.filter((d) => !leaveDates.has(d) && !evaluated.has(d)).length, sumTotalWeight: sumTotal, sumMaximumTotalWeight: sumMax, averageDailyWeight: evals.length ? sumTotal / evals.length : 0, averageMaximumWeight: evals.length ? sumMax / evals.length : 0, percentage: sumMax ? (sumTotal / sumMax) * 100 : 0 };
+    });
+  }, [customRange, source, selectedDepartments, startDate, endDate, calendarDays, employees, evaluations, leaveRecords, departments]);
 
   const exportCsv = () => {
     const headers = [
@@ -38,7 +59,7 @@ export const ReportsPage: React.FC = () => {
           r.employeeCode,
           `"${r.employeeName}"`,
           r.departmentName,
-          period,
+          customRange ? `${startDate} to ${endDate}` : period,
           r.approvedEvaluatedDays,
           r.expectedWorkingDays,
           r.approvedLeaveDays,
@@ -51,7 +72,7 @@ export const ReportsPage: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `jordan-river-herbs-${period.toLowerCase()}-report.csv`;
+    a.download = `jordan-river-herbs-${customRange ? `${startDate}-to-${endDate}` : period.toLowerCase()}-report.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -78,7 +99,7 @@ export const ReportsPage: React.FC = () => {
         textCell(r.employeeCode),
         textCell(r.employeeName),
         textCell(r.departmentName),
-        textCell(period),
+        textCell(customRange ? `${startDate} to ${endDate}` : period),
         numberCell(r.approvedEvaluatedDays),
         numberCell(r.expectedWorkingDays),
         numberCell(r.approvedLeaveDays),
@@ -97,7 +118,7 @@ export const ReportsPage: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `jordan-river-herbs-${period.toLowerCase()}-report.xls`;
+    a.download = `jordan-river-herbs-${customRange ? `${startDate}-to-${endDate}` : period.toLowerCase()}-report.xls`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -147,25 +168,33 @@ export const ReportsPage: React.FC = () => {
           ))}
         </div>
 
-        <select
-          value={deptFilter}
-          onChange={(e) => setDeptFilter(e.target.value)}
-          className="px-3 py-2 text-sm bg-[#f5f8f4] border border-[#dce6da] rounded-lg text-[#18291d]"
-        >
-          <option value="ALL">All Departments</option>
-          {departments.map((d) => (
-            <option key={d.id} value={d.name}>
-              {d.name}
-            </option>
-          ))}
-        </select>
+        <label className="flex items-center gap-2 text-xs font-medium text-[#526957]">From
+          <input aria-label="Report start date" type="date" value={startDate} max={endDate} onChange={(e) => setStartDate(e.target.value)} className="px-2 py-2 text-sm bg-[#f5f8f4] border border-[#dce6da] rounded-lg text-[#18291d]" />
+        </label>
+        <label className="flex items-center gap-2 text-xs font-medium text-[#526957]">To
+          <input aria-label="Report end date" type="date" value={endDate} min={startDate} onChange={(e) => setEndDate(e.target.value)} className="px-2 py-2 text-sm bg-[#f5f8f4] border border-[#dce6da] rounded-lg text-[#18291d]" />
+        </label>
+        <details ref={departmentDropdownRef} className="relative">
+          <summary className="cursor-pointer list-none px-3 py-2 text-sm bg-[#f5f8f4] border border-[#dce6da] rounded-lg text-[#18291d]">
+            {selectedDepartments.length === 0 ? 'All Departments' : `${selectedDepartments.length} department${selectedDepartments.length === 1 ? '' : 's'}`}
+          </summary>
+          <div className="absolute right-0 z-10 mt-1 max-h-56 min-w-48 overflow-auto rounded-lg border border-[#dce6da] bg-white p-2 shadow-lg">
+            <button type="button" aria-label="Close department menu" onClick={() => { if (departmentDropdownRef.current) departmentDropdownRef.current.open = false; }} className="mb-1 ml-auto flex items-center gap-1 rounded px-2 py-1 text-xs text-[#526957] hover:bg-[#f5f8f4]">
+              <X className="h-3.5 w-3.5" /> Close
+            </button>
+            {departments.map((d) => <label key={d.id} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm text-[#18291d] hover:bg-[#f5f8f4]">
+              <input type="checkbox" checked={selectedDepartments.includes(d.name)} onChange={(e) => setSelectedDepartments((prev) => e.target.checked ? [...prev, d.name] : prev.filter((name) => name !== d.name))} />{d.name}
+            </label>)}
+            {selectedDepartments.length > 0 && <button onClick={() => setSelectedDepartments([])} className="mt-1 w-full border-t pt-2 text-left text-xs text-[#185128]">Clear selection (all departments)</button>}
+          </div>
+        </details>
       </div>
 
       <div className="card-surface overflow-hidden">
         <div className="card-header-forest px-5 py-3 flex items-center justify-between">
           <h3 className="text-[15px] font-semibold flex items-center gap-2">
             <BarChart3 className="w-4 h-4 text-[#bfe8c7]" />
-            {period} Performance Summary
+            {customRange ? `${startDate} – ${endDate}` : period} Performance Summary
           </h3>
           <span className="text-xs text-[#d6f2dc]">Target Benchmark: 80.0%</span>
         </div>

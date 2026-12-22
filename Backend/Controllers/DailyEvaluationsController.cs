@@ -42,7 +42,7 @@ public class DailyEvaluationsController : ControllerBase
     [Authorize]
     public async Task<ActionResult<DailyEvaluationDto>> Create([FromBody] CreateDailyEvaluationDto dto)
     {
-        var created = await _evaluationService.CreateAsync(dto, this.GetCurrentUserId(), this.IsAdmin());
+        var created = await _evaluationService.CreateAsync(dto, this.GetCurrentUserId(), this.IsAdmin() || User.IsInRole("DepartmentController"));
         return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
     }
 
@@ -50,13 +50,13 @@ public class DailyEvaluationsController : ControllerBase
     [Authorize]
     public async Task<ActionResult<DailyEvaluationDto>> Update(long id, [FromBody] UpdateDailyEvaluationDto dto)
     {
-        return Ok(await _evaluationService.UpdateAsync(id, dto, this.GetCurrentUserId(), this.IsAdmin()));
+        return Ok(await _evaluationService.UpdateAsync(id, dto, this.GetCurrentUserId(), this.IsAdmin() || User.IsInRole("DepartmentController")));
     }
 
     [HttpPost("{id:long}/submit")]
     [Authorize]
     public async Task<ActionResult<DailyEvaluationDto>> Submit(long id, [FromBody] WorkflowActionDto? dto = null)
     {
-        return Ok(await _workflowService.SubmitAsync(id, this.GetCurrentUserId(), this.IsAdmin(), dto));
+        return Ok(await _workflowService.SubmitAsync(id, this.GetCurrentUserId(), this.IsAdmin() || User.IsInRole("DepartmentController"), dto));
     }
 }

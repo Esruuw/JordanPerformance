@@ -1,22 +1,68 @@
-import React, { useMemo, useState } from 'react';
-import { Filter, Plus, Search, UserPlus, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Filter, Pencil, Plus, Search, Trash2, UserPlus, X } from 'lucide-react';
 import { useEpmsData } from '../context/EpmsDataContext';
 import { Avatar } from '../components/common/Avatar';
 import { useAuth } from '../context/AuthContext';
+import { epmsApi } from '../services/api';
+import { RolePermissionsDto, SystemUserDto } from '../types/epms';
 
 interface EmployeesPageProps {
   globalSearch: string;
 }
 
 export const EmployeesPage: React.FC<EmployeesPageProps> = ({ globalSearch }) => {
-  const { employees, departments, addEmployee } = useEpmsData();
+  const { employees, departments, addEmployee, updateEmployee, deleteEmployee } = useEpmsData();
   const { user } = useAuth();
   const canCreateEmployees = ['Create', 'Manage', 'Full'].includes(user?.permissions?.employees ?? 'No Access');
   const [localSearch, setLocalSearch] = useState('');
   const [deptFilter, setDeptFilter] = useState<string>('ALL');
   const [showAdd, setShowAdd] = useState(false);
+  const [editingEmployee, setEditingEmployee] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [systemUsers, setSystemUsers] = useState<SystemUserDto[]>([]);
+  const [rolePermissions, setRolePermissions] = useState<RolePermissionsDto[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.allSettled([epmsApi.getSystemUsers(), epmsApi.getRolePermissions()]).then(([usersResult, permissionsResult]) => {
+      if (cancelled) return;
+      if (usersResult.status === 'fulfilled') setSystemUsers(usersResult.value);
+      if (permissionsResult.status === 'fulfilled') setRolePermissions(permissionsResult.value);
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  const roleForEmployee = (employee: typeof employees[number]) => {
+    if (employee.userId) {
+      const linkedAccount = systemUsers.find((account) => account.id.toLowerCase() === employee.userId?.toLowerCase());
+      if (linkedAccount) return linkedAccount;
+    }
+
+    // Employees and System Users are often created separately, so their user IDs
+    // may not be linked. Use a unique exact full-name match as a fallback.
+    const normalizedName = employee.fullName.trim().replace(/\s+/g, ' ').toLowerCase();
+    const matchingNames = systemUsers.filter((account) =>
+      (account.fullName ?? '').trim().replace(/\s+/g, ' ').toLowerCase() === normalizedName
+    );
+    if (matchingNames.length === 1) return matchingNames[0];
+
+    const normalizedCode = employee.employeeCode.trim().toLowerCase();
+    const matchingUsernames = systemUsers.filter((account) => account.username.trim().toLowerCase() === normalizedCode);
+    return matchingUsernames.length === 1 ? matchingUsernames[0] : null;
+  };
+
+  const permissionSummary = (roles: string[]) => roles.map((role) => {
+    const configured = rolePermissions.find((item) => item.roleName.toLowerCase() === role.toLowerCase());
+    if (!configured) return `${role}: permissions unavailable`;
+    const granted = configured.permissions.filter((permission) => !['No Access', 'None'].includes(permission.accessLevel));
+    return `${role}: ${granted.length ? granted.map((permission) => `${permission.moduleKey} (${permission.accessLevel})`).join(', ') : 'No module access'}`;
+  }).join('\n');
+
+  const grantedPermissionCount = (roles: string[]) => roles.reduce((count, role) => {
+    const configured = rolePermissions.find((item) => item.roleName.toLowerCase() === role.toLowerCase());
+    return count + (configured?.permissions.filter((permission) => !['No Access', 'None'].includes(permission.accessLevel)).length ?? 0);
+  }, 0);
 
   const [form, setForm] = useState({
     employeeCode: '',
@@ -24,6 +70,7 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ globalSearch }) =>
     lastName: '',
     departmentId: departments[0]?.id ?? 0,
     employmentDate: new Date().toISOString().slice(0, 10),
+    employmentStatus: 'Active',
     gender: 'Male',
     educationalQualification: '',
     professionalSpecialty: '',
@@ -47,24 +94,30 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ globalSearch }) =>
     setFormError(null);
     setSubmitting(true);
     try {
-      await addEmployee({
+      const payload = {
         employeeCode: form.employeeCode.trim(),
+        userId: employees.find((emp) => emp.id === editingEmployee)?.userId ?? undefined,
         firstName: form.firstName.trim(),
+        middleName: employees.find((emp) => emp.id === editingEmployee)?.middleName ?? undefined,
         lastName: form.lastName.trim(),
         departmentId: Number(form.departmentId || departments[0]?.id),
         employmentDate: form.employmentDate,
-        employmentStatus: 'Active',
+        employmentStatus: form.employmentStatus,
         gender: form.gender,
         educationalQualification: form.educationalQualification.trim() || undefined,
         professionalSpecialty: form.professionalSpecialty.trim() || undefined,
-      });
+      };
+      if (editingEmployee === null) await addEmployee(payload);
+      else await updateEmployee(editingEmployee, payload);
       setShowAdd(false);
+      setEditingEmployee(null);
       setForm({
         employeeCode: '',
         firstName: '',
         lastName: '',
         departmentId: departments[0]?.id ?? 0,
         employmentDate: new Date().toISOString().slice(0, 10),
+        employmentStatus: 'Active',
         gender: 'Male',
         educationalQualification: '',
         professionalSpecialty: '',
@@ -73,6 +126,22 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ globalSearch }) =>
       setFormError(err instanceof Error ? err.message : 'Failed to create employee.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const beginEdit = (emp: typeof employees[number]) => {
+    setForm({ employeeCode: emp.employeeCode, firstName: emp.firstName, lastName: emp.lastName, departmentId: emp.departmentId, employmentDate: emp.employmentDate, employmentStatus: emp.employmentStatus, gender: emp.gender || 'Male', educationalQualification: emp.educationalQualification || '', professionalSpecialty: emp.professionalSpecialty || '' });
+    setEditingEmployee(emp.id);
+    setFormError(null);
+    setShowAdd(true);
+  };
+
+  const handleDelete = async (emp: typeof employees[number]) => {
+    if (!window.confirm(`Delete ${emp.fullName}? This cannot be undone.`)) return;
+    try {
+      await deleteEmployee(emp.id);
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Failed to delete employee.');
     }
   };
 
@@ -142,7 +211,9 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ globalSearch }) =>
                 <th className="py-3 px-4">Employee</th>
                 <th className="py-3 px-4">Department</th>
                 <th className="py-3 px-4">Hire Date</th>
+                <th className="py-3 px-4">Role</th>
                 <th className="py-3 px-5 text-right">Status</th>
+                {(canCreateEmployees || ['Manage', 'Full'].includes(user?.permissions?.employees ?? 'No Access')) && <th className="py-3 px-4 text-right">Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-[#eef3ec] text-sm">
@@ -164,6 +235,17 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ globalSearch }) =>
                   </td>
                   <td className="py-3 px-4 text-[#374d3c]">{emp.departmentName}</td>
                   <td className="py-3 px-4 text-[#526957]">{emp.employmentDate}</td>
+                  <td className="py-3 px-4">
+                    {(() => {
+                      const account = roleForEmployee(emp);
+                      const roles = account?.roles.length ? account.roles : ['Employee'];
+                      const isDefaultRole = !account?.roles.length;
+                      return <div className="flex flex-wrap gap-1" title={`${isDefaultRole ? 'Default role (no role assigned in System Users). ' : ''}${permissionSummary(roles)}`}>
+                        <div className="flex flex-wrap gap-1">{roles.map((role) => <span key={role} className="inline-flex rounded-full border border-[#d4e6d0] bg-[#eef5ec] px-2 py-0.5 text-[11px] font-semibold text-[#1c5e2b]">{role}</span>)}</div>
+                        <span className="w-full text-[11px] text-[#647a68]">{grantedPermissionCount(roles)} module permissions</span>
+                      </div>;
+                    })()}
+                  </td>
                   <td className="py-3 px-5 text-right">
                     <span
                       className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${
@@ -175,11 +257,15 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ globalSearch }) =>
                       {emp.employmentStatus}
                     </span>
                   </td>
+                  {(canCreateEmployees || ['Manage', 'Full'].includes(user?.permissions?.employees ?? 'No Access')) && <td className="py-3 px-4 text-right whitespace-nowrap">
+                    <button onClick={() => beginEdit(emp)} aria-label={`Edit ${emp.fullName}`} className="rounded-lg p-2 text-[#185128] hover:bg-[#eaf4e9]"><Pencil className="h-4 w-4" /></button>
+                    <button onClick={() => void handleDelete(emp)} aria-label={`Delete ${emp.fullName}`} className="rounded-lg p-2 text-rose-700 hover:bg-rose-50"><Trash2 className="h-4 w-4" /></button>
+                  </td>}
                 </tr>
               ))}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-sm text-[#6b806f]">
+                  <td colSpan={7} className="py-8 text-center text-sm text-[#6b806f]">
                     No employees found.
                   </td>
                 </tr>
@@ -194,9 +280,9 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ globalSearch }) =>
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden border border-[#dce6da]">
             <div className="card-header-forest px-5 py-3.5 flex items-center justify-between">
               <h3 className="font-semibold flex items-center gap-2">
-                <Plus className="w-4 h-4" /> Register New Employee
+                {editingEmployee === null ? <Plus className="w-4 h-4" /> : <Pencil className="w-4 h-4" />} {editingEmployee === null ? 'Register New Employee' : 'Edit Employee'}
               </h3>
-              <button onClick={() => setShowAdd(false)} className="text-white/80 hover:text-white">
+              <button onClick={() => { setShowAdd(false); setEditingEmployee(null); }} className="text-white/80 hover:text-white">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -284,6 +370,13 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ globalSearch }) =>
                     <option value="Female">Female</option>
                   </select>
                 </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#3a513f] mb-1">Employment Status</label>
+                  <select required value={form.employmentStatus} onChange={(e) => setForm({ ...form, employmentStatus: e.target.value })} className="w-full px-3 py-2 text-sm border border-[#d5e0d2] rounded-lg">
+                    <option value="Active">Active</option>
+                    <option value="Inactive">Inactive</option>
+                  </select>
+                </div>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[#3a513f] mb-1">
@@ -298,7 +391,7 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ globalSearch }) =>
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowAdd(false)}
+                  onClick={() => { setShowAdd(false); setEditingEmployee(null); }}
                   className="px-4 py-2 text-sm font-medium text-[#475f4c] hover:bg-[#f0f5ef] rounded-lg"
                 >
                   Cancel
@@ -308,7 +401,7 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ globalSearch }) =>
                   disabled={submitting}
                   className="px-4 py-2 text-sm font-semibold text-white bg-[#1f8a3b] hover:bg-[#197230] disabled:opacity-60 rounded-lg shadow-sm"
                 >
-                  {submitting ? 'Saving...' : 'Save Employee'}
+                  {submitting ? 'Saving...' : editingEmployee === null ? 'Save Employee' : 'Save Changes'}
                 </button>
               </div>
             </form>

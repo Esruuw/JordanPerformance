@@ -3,8 +3,13 @@ import { CheckCircle2, RotateCcw, ShieldCheck } from 'lucide-react';
 import { useEpmsData } from '../context/EpmsDataContext';
 import { Avatar } from '../components/common/Avatar';
 import { StatusBadge } from '../components/common/StatusBadge';
+import { useAuth } from '../context/AuthContext';
 
 export const ApprovalsPage: React.FC = () => {
+  const { user } = useAuth();
+  const evaluationAccess = user?.permissions?.evaluations ?? 'No Access';
+  const canCheck = evaluationAccess === 'Checked' || evaluationAccess === 'Full';
+  const canApprove = evaluationAccess === 'Approved' || evaluationAccess === 'Full';
   const {
     evaluations,
     pendingChecking,
@@ -120,7 +125,7 @@ export const ApprovalsPage: React.FC = () => {
                     placeholder="Comments (required if returning)..."
                     className="flex-1 px-3 py-2 text-xs bg-[#f5f8f4] border border-[#dce6da] rounded-lg focus:outline-none"
                   />
-                  {tab === 'manager' ? (
+                  {tab === 'manager' ? canCheck ? (
                     <>
                       <button
                         onClick={() =>
@@ -141,7 +146,7 @@ export const ApprovalsPage: React.FC = () => {
                         <RotateCcw className="w-3.5 h-3.5" /> Return
                       </button>
                     </>
-                  ) : (
+                  ) : null : canApprove ? (
                     <>
                       <button
                         onClick={() =>
@@ -162,7 +167,7 @@ export const ApprovalsPage: React.FC = () => {
                         <RotateCcw className="w-3.5 h-3.5" /> Return
                       </button>
                     </>
-                  )}
+                  ) : null}
                 </div>
               )}
             </div>

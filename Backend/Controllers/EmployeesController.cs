@@ -44,4 +44,12 @@ public class EmployeesController : ControllerBase
     {
         return Ok(await _service.UpdateAsync(id, dto));
     }
+
+    [HttpDelete("{id:int}")]
+    [Authorize]
+    public async Task<IActionResult> Delete(int id)
+    {
+        await _service.DeleteAsync(id);
+        return NoContent();
+    }
 }

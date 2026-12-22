@@ -8,4 +8,5 @@ public interface IEmployeeService
     Task<EmployeeDto?> GetByIdAsync(int id);
     Task<EmployeeDto> CreateAsync(CreateEmployeeDto dto);
     Task<EmployeeDto> UpdateAsync(int id, UpdateEmployeeDto dto);
+    Task DeleteAsync(int id);
 }

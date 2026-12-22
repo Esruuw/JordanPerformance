@@ -848,6 +848,7 @@ export const CriteriaPage: React.FC = () => {
   const criteriaAccess = user?.permissions?.criteria ?? 'No Access';
   const canCreateCriteria = ['Create', 'Manage', 'Full'].includes(criteriaAccess);
   const canManageCriteria = ['Manage', 'Full'].includes(criteriaAccess);
+  const [showAddForm, setShowAddForm] = useState(false);
   const [deptFilter, setDeptFilter] = useState<string>('ALL');
   const [departmentId, setDepartmentId] = useState<string>('');
   const [name, setName] = useState('');
@@ -892,6 +893,7 @@ export const CriteriaPage: React.FC = () => {
       setName('');
       setDescription('');
       setMaxWeight(5);
+      setShowAddForm(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create criterion.');
     }
@@ -937,6 +939,10 @@ export const CriteriaPage: React.FC = () => {
           </p>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2">
+        {canCreateCriteria && <button type="button" onClick={() => { setError(null); setShowAddForm((visible) => !visible); }} className="inline-flex items-center gap-2 rounded-xl bg-[#1f8a3b] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#197230]">
+          {showAddForm ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />} {showAddForm ? 'Close' : 'Add Criterion'}
+        </button>}
         {/* Department Filter Dropdown */}
         <div className="flex items-center gap-2 bg-white px-3 py-2 rounded-xl border border-[#dce6da] shadow-2xs">
           <Filter className="w-4 h-4 text-[#1f8a3b]" />
@@ -955,6 +961,7 @@ export const CriteriaPage: React.FC = () => {
             ))}
           </select>
         </div>
+        </div>
       </div>
 
       {error && (
@@ -963,7 +970,7 @@ export const CriteriaPage: React.FC = () => {
         </div>
       )}
 
-      {canCreateCriteria && <form onSubmit={handleAdd} className="card-surface p-5 space-y-3 max-w-3xl">
+      {showAddForm && canCreateCriteria && <form onSubmit={handleAdd} className="card-surface p-5 space-y-3 max-w-3xl">
         <h3 className="text-sm font-bold text-[#142619] flex items-center gap-2">
           <Plus className="w-4 h-4 text-[#1f8a3b]" /> Add Evaluation Criterion
         </h3>
@@ -1007,7 +1014,7 @@ export const CriteriaPage: React.FC = () => {
           type="submit"
           className="px-4 py-2 text-sm font-semibold text-white bg-[#1f8a3b] hover:bg-[#197230] rounded-lg"
         >
-          Add Criterion
+          Save Criterion
         </button>
       </form>}
 

@@ -109,6 +109,7 @@ export const epmsApi = {
     apiRequest<EmployeeDto>('/employees', { method: 'POST', body: JSON.stringify(payload) }),
   updateEmployee: (id: number, payload: unknown) =>
     apiRequest<EmployeeDto>(`/employees/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  deleteEmployee: (id: number) => apiRequest<void>(`/employees/${id}`, { method: 'DELETE' }),
 
   getDepartments: () => apiRequest<DepartmentDto[]>('/departments'),
   createDepartment: (payload: { name: string; code?: string; description?: string }) =>
