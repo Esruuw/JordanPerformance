@@ -10,7 +10,7 @@ public class EmployeeLeaveRecordConfiguration : IEntityTypeConfiguration<Employe
     {
         builder.ToTable("EmployeeLeaveRecords", t =>
         {
-            t.HasCheckConstraint("CK_EmployeeLeaveRecords_Dates", "[StartDate] <= [EndDate]");
+            t.HasCheckConstraint("CK_EmployeeLeaveRecords_Dates", "\"StartDate\" <= \"EndDate\"");
         });
 
         builder.HasKey(l => l.Id);
